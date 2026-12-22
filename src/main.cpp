@@ -1104,6 +1104,27 @@ static inline void __not_in_flash_func(apply_gyro_stick)(uint8_t *d) {
     if (cfg.gyro_mode == 5 && d[5] < 30)         return;         // R2 held
     if (cfg.gyro_mode == 6 && !(d[8] & 0x01))    return;         // L1 held
     if (cfg.gyro_mode == 7 && !(d[8] & 0x02))    return;         // R1 held
+    // 8 = any of the ticked buttons (1.45.0). The single-button modes above are
+    // wrong for a game that aims on more than one - L2 for sights, L1 for a
+    // secondary - where the gyro should follow either. This is an OR, never an
+    // AND: the first held button that is ticked turns it on.
+    //
+    // L2/R2 use the same ~12% analog threshold as modes 1 and 5 rather than the
+    // digital click, so a ticked trigger feels identical to gating on it alone.
+    // L1/R1/L3/R3 are digital (b1: bit0 L1, bit1 R1, bit6 L3, bit7 R3).
+    if (cfg.gyro_mode == 8) {
+        const uint8_t m = cfg.gyro_act_mask;
+        const bool held =
+            ((m & GYRO_ACT_L2) && d[4] >= 30)     ||
+            ((m & GYRO_ACT_R2) && d[5] >= 30)     ||
+            ((m & GYRO_ACT_L1) && (d[8] & 0x01))  ||
+            ((m & GYRO_ACT_R1) && (d[8] & 0x02))  ||
+            ((m & GYRO_ACT_L3) && (d[8] & 0x40))  ||
+            ((m & GYRO_ACT_R3) && (d[8] & 0x80));
+        // Nothing ticked means nothing can ever hold it on, so the gyro stays
+        // off. The portal warns rather than silently picking a button.
+        if (!held) return;
+    }
     // A motion macro's gate is held: the same wrist movement that draws the
     // gesture would otherwise also swing the aim. Same idea as gyro_mode 4
     // pausing while the touchpad is touched.

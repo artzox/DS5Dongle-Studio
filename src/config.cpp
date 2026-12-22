@@ -186,6 +186,10 @@ void config_valid() {
     if (body->player_led_mode > 2) body->player_led_mode = 0;
     if (body->player_led_bright > 2) body->player_led_bright = 0;
     if (body->trigger_reduce > 10) body->trigger_reduce = 0;
+    // Fresh flash reads 0xFF here. Clamping to 0 rather than GYRO_ACT_ALL keeps
+    // an unconfigured field inert: gyro_mode 8 with nothing ticked never
+    // activates, which is what the portal shows and warns about.
+    if (body->gyro_act_mask > GYRO_ACT_ALL) body->gyro_act_mask = 0;
     if (body->touch_mouse_sens == 0 || body->touch_mouse_sens > 250) body->touch_mouse_sens = 100;
     if (body->touch_mouse_min > 20) body->touch_mouse_min = 1;
     if (body->touch_mouse_invert > 3) body->touch_mouse_invert = 0;
@@ -270,7 +274,7 @@ void config_valid() {
     if (body->at_threshold < 1) body->at_threshold = 30;   // ~12% pull arms it
     if (body->at_start_pos > 9) body->at_start_pos = 0;    // resist from the start of travel
     // Gyro aiming defaults (OFF by default).
-    if (body->gyro_mode > 7) body->gyro_mode = 0; // 5=R2, 6=L1, 7=R1 gates (v1.11.0)
+    if (body->gyro_mode > 8) body->gyro_mode = 0; // 5=R2, 6=L1, 7=R1 gates (v1.11.0), 8=any of gyro_act_mask (1.45.0)
     if (body->gyro_sens < 1 || body->gyro_sens > 100) body->gyro_sens = 50;
     // 2 = player space (accelerometer-derived). The clamp was still 1 when that
     // option was added, so selecting it was silently rewritten to yaw and the

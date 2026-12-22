@@ -57,7 +57,7 @@ struct __attribute__((packed)) Config_body {
     uint8_t at_start_pos;   // [0-9] trigger position where R2 resistance begins
     // Gyro -> right-stick aiming: adds controller angular velocity onto the right
     // stick in the input report, so ANY game gets gyro aim with no PC software.
-    uint8_t gyro_mode;      // 0=off, 1=L2-held, 2=always, 3=touchpad-touch enables, 4=always but touch pauses (ratchet)
+    uint8_t gyro_mode;      // 0=off, 1=L2-held, 2=always, 3=touchpad-touch enables, 4=always but touch pauses (ratchet), 5=R2, 6=L1, 7=R1, 8=any button in gyro_act_mask
     uint8_t gyro_sens;      // [1-100] sensitivity (50 = raw/40 per report)
     uint8_t gyro_axis;      // horizontal source: 0=yaw (turn), 1=roll (tilt sideways),
                             // 2=player space (uses gravity; see config_valid clamp)
@@ -404,6 +404,29 @@ struct __attribute__((packed)) Config_body {
     // fork's own - without reshaping any of them. 0 leaves the power alone.
     // Ported from awalol's DS5Dongle 0.72 (trigger_reduce).
     uint8_t  trigger_reduce;         // 0 off, 1-10 reduction steps
+
+    // ---- Multi-button gyro activation (appended 1.45.0) ----
+    // Used ONLY by gyro_mode 8. The existing modes each gate on one specific
+    // button, which is wrong for games that aim on more than one - hold L2 to
+    // aim down sights, L1 for a secondary, and the gyro should follow either.
+    // This is an OR: gyro is live while ANY ticked button is held.
+    //
+    // Appended at the true end of the struct, after trigger_reduce. Inserting
+    // it anywhere earlier would shift every field below it and silently reset
+    // saved slots - the mistake that reset flick_angle in 1.41.6.
+    uint8_t  gyro_act_mask;          // bit set = that button activates the gyro
+};
+
+// Bits in Config_body::gyro_act_mask. PERSISTED in every profile, so this list
+// is APPEND ONLY. The portal keeps its own copy of these; they must agree.
+enum : uint8_t {
+    GYRO_ACT_L2 = 1u << 0,   // analog, same ~12% threshold as gyro_mode 1
+    GYRO_ACT_R2 = 1u << 1,   // analog
+    GYRO_ACT_L1 = 1u << 2,   // digital
+    GYRO_ACT_R1 = 1u << 3,   // digital
+    GYRO_ACT_L3 = 1u << 4,   // stick click
+    GYRO_ACT_R3 = 1u << 5,   // stick click
+    GYRO_ACT_ALL = 0x3Fu,
 };
 
 // Stage-2 output buttons. Values are PERSISTED in every profile and slot, so
