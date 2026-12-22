@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here.
 
+## [1.45.0] — 2026-12-21
+
+### Added
+
+- **Gyro activation on more than one button.** A new mode under **Gyro Aiming**,
+  *Only while ANY ticked button is held*, shows a tick box for each of **L2, R2,
+  L1, R1, L3 and R3**. The gyro is live while any one of the ticked buttons is
+  held, so a game that aims on both L2 and L1 no longer has to choose between a
+  single button and always on.
+
+  L2 and R2 respond at the same light pull as the existing single-button modes.
+  With nothing ticked the gyro stays off, and the portal says so. The existing
+  modes and saved profiles are unchanged.
+
+### Internal
+
+- `tools/portal-macro-test.js` checks that every gyro mode the portal offers is
+  accepted by `config_valid()`, and that the button bits match on both sides.
+- `tools/portal-render-test.js` can now exercise controls that only appear in one
+  mode, instead of only the default state.
+
 ## [1.44.1] — 2026-11-16
 
 ### Fixed

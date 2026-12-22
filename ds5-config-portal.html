@@ -311,7 +311,8 @@ const SECTIONS = [
     [0x62,'ce_l2_yield','u8','Custom effect vs sliders on L2 (gate = R2 past its threshold, or R1 if the mode is shoulder-gated; the slider side needs a resistance mode armed in the half it covers)','select',{0:'Custom effect always owns L2',1:'Sliders while gated, custom effect otherwise',2:'Custom effect while gated, sliders otherwise'}],
   ]},
   { title: 'Gyro Aiming', fields: [
-    [0x2f,'gyro_mode','u8','Mode','select',[[0,'Off'],[2,'Always on'],[1,'Only while L2 (aim) held'],[5,'Only while R2 (fire) held'],[6,'Only while L1 held'],[7,'Only while R1 held'],[3,'Only while touchpad touched'],[4,'Always on — touch touchpad to pause (ratchet)']]],
+    [0x2f,'gyro_mode','u8','Mode','select',[[0,'Off'],[2,'Always on'],[1,'Only while L2 (aim) held'],[5,'Only while R2 (fire) held'],[6,'Only while L1 held'],[7,'Only while R1 held'],[3,'Only while touchpad touched'],[4,'Always on — touch touchpad to pause (ratchet)'],[8,'Only while ANY ticked button is held']]],
+    [0xc1,'gyro_act_mask','u8','Activation buttons','num',[0,63]],
     [0x30,'gyro_sens','u8','Sensitivity','number',[1,100]],
     [0x31,'gyro_axis','u8','Horizontal source','select',{0:'Yaw (turn controller)',1:'Roll (tilt sideways)',2:'Player space (follows how you hold it)'}],
     [0x32,'gyro_invert','u8','Invert gyro aim','bits',['X (horizontal)','Y (vertical)']],
@@ -462,7 +463,8 @@ const DESCRIPTIONS = {
   ce_l2_state_count: "How many states make up the custom effect (set automatically).",
   ce_l2_yield: "Who owns L2 when gated - the custom effect or the resistance sliders.",
   // Gyro Aiming
-  gyro_mode: "When gyro aiming is active - off, always, or only while a chosen button is held.",
+  gyro_mode: "When gyro aiming is active - off, always, or only while a chosen button is held. To use more than one button, pick 'Only while ANY ticked button is held'.",
+  gyro_act_mask: "Which buttons switch the gyro on. It is live while any one of the ticked buttons is held.",
   gyro_sens: "How much aim movement the gyro produces.",
   gyro_axis: "Whether turning or tilting the controller drives horizontal aim. \u201cPlayer space\u201d uses the accelerometer to work out which way is down and combines both, so the aim behaves the same whether the pad is held flat or tilted up \u2014 no need to pick an axis and then hold the controller a fixed way.",
   gyro_sens_mode: "Manual is the original slider: a number with no real-world meaning, retuned per game. Natural makes it a RATIO - at 1.0x, rotating the controller 10 degrees turns the view 10 degrees - so one setting is correct in every game that shares the same counts per 360. Natural needs the counts per 360 value below to be right, and applies to gyro-to-MOUSE only: gyro-to-stick tells the game how FAST to turn, not how far, so a rotation ratio has nothing to attach to there.",
@@ -5550,6 +5552,39 @@ function t2GateWarning(key){
          `that is not gated by ${name}.`;
 }
 
+// Gyro activation mask (gyro_mode 8). Drawn as tick boxes rather than a number,
+// and only while that mode is selected - the mask means nothing in the others.
+//
+// The bits must match GYRO_ACT_* in src/config.h. Only bare NUMBERS are
+// interpolated into the onchange attribute: no quoted data goes near it, which
+// is the rule that keeps a stray double quote from silently breaking every
+// control on the page. The field KEY is a fixed literal of ours, written out in
+// full so the render harness can see this field is reachable.
+const GYRO_ACT_BITS = [[1,'L2 (aim)'],[2,'R2 (fire)'],[4,'L1'],[8,'R1'],[16,'L3'],[32,'R3']];
+function gyroActHTML(){
+  if ((+config.gyro_mode || 0) !== 8) return '';
+  const mask = +config['gyro_act_mask'] || 0;
+  let h = '<div class="row"><div><div class="label">Activation buttons' + descMarker('gyro_act_mask') + '</div></div><div>';
+  for (const [bit,lbl] of GYRO_ACT_BITS){
+    h += '<label style="margin-right:10px;white-space:nowrap">' +
+         '<input type="checkbox" ' + ((mask & bit) ? 'checked ' : '') +
+         'onchange="config[\'gyro_act_mask\']=(+config[\'gyro_act_mask\']||0)^' + bit +
+         ';(window._dirty=window._dirty||{})[\'gyro_act_mask\']=1;render()"> ' + lbl + '</label>';
+  }
+  h += '</div></div>';
+  h += '<div style="font-size:12px;color:var(--sub);margin-top:4px">' +
+       'Gyro is live while <b>any</b> ticked button is held — an OR, not an AND. ' +
+       'For a game that aims on L2 but uses L1 for a secondary, tick both and the ' +
+       'gyro follows either. L2 and R2 use the same light pull as the single-button ' +
+       'modes, so a ticked trigger feels identical to gating on it alone.</div>';
+  if (!mask){
+    h += '<div style="font-size:12px;color:var(--warn,#e0a040);margin-top:4px">' +
+         'Nothing ticked, so the gyro will never activate. Tick at least one button, ' +
+         'or pick a different mode.</div>';
+  }
+  return h;
+}
+
 // Touchpad-to-mouse and the two touchpad-based gyro activation schemes both
 // want the same finger. Warned rather than blocked: the combination is coherent
 // on mode 4 if you actually want the pointer and the gyro to take turns, and
@@ -5607,6 +5642,12 @@ function fieldRowHTML(f){
   // colour picker. The card still references config['...'] for each of them, so
   // the render harness sees every field as reachable.
   if (/^batt_stage_/.test(key)) return '';
+  // Same arrangement for the gyro activation mask: stored as one ordinary
+  // field so save, profiles and slot backups carry it, but drawn by
+  // gyroActHTML() as a row of tick boxes, because a bitmask spin-box is not
+  // something anyone should have to think in. That renderer references
+  // config['gyro_act_mask'], so the render harness still sees it as reachable.
+  if (key === 'gyro_act_mask') return gyroActHTML();
   let html = '';
   const _d = SUB_DIVIDERS[key];
   if (_d) html += `<div class="${_d.bold ? 'subdiv' : 'subdiv-light'}">${_d.label}</div>`;
@@ -5727,7 +5768,7 @@ function render(){
   const _qEl = (typeof document !== 'undefined') ? document.activeElement : null;
   const _qFocused = !!(_qEl && _qEl.id === 'qbox');
   const _qCaret = _qFocused ? _qEl.selectionStart : 0;
-  let html = `<h1>DS5 Studio Bridge <span style="font-size:13px;color:var(--sub)">v1.44.1</span></h1>
+  let html = `<h1>DS5 Studio Bridge <span style="font-size:13px;color:var(--sub)">v1.45.0</span></h1>
     <div class="status-bar"><div class="dot ${on?'on':''}"></div>
       <span style="flex:1">${on?`Connected — ${device.productId===DSE_PID?'DualSense Edge':'DualSense'}${fwVer?` · FW v${fwVer.maj}.${fwVer.min}.${fwVer.pat} · config v${fwVer.cfgv}`:` · FW: pre-1.0.5 (no version fields)`}`:'Not connected'}</span>
       <button class="btn ${on?'btn-outline':'btn-primary'}" onclick="${on?'disconnect()':'connect()'}">${on?'Disconnect':'Connect'}</button>

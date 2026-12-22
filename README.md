@@ -23,7 +23,7 @@ don't — all configurable from a web-based portal.
 > - **Raspberry Pi Pico 2 W** — the released `.uf2` is built for this board. Flash
 >   it and you're done.
 > - **Waveshare RP2350B-Plus-W** (USB-C, 16 MB flash, RM2 wireless) — a prebuilt
->   `ds5-v1_44_0-waveshare.uf2` now ships with each release; flash that and you're
+>   `ds5-v1_45_0-waveshare.uf2` now ships with each release; flash that and you're
 >   done. It is built against pico-sdk 2.2.0, as this board requires.
 >   *It has not yet been confirmed on hardware by anyone — if you have this board,
 >   a report either way is very welcome.* To build it yourself instead, one command:
@@ -286,7 +286,7 @@ below.
    each have their own prebuilt firmware, or build it yourself; this will not run
    on the original Pico W.)* Hold the BOOTSEL button while plugging in the board
    (or triple-click BOOTSEL on an already-running unit), then copy
-   `ds5-v1_44_0.uf2` (Pico 2 W) or `ds5-v1_44_0-waveshare.uf2` (Waveshare) to the
+   `ds5-v1_45_0.uf2` (Pico 2 W) or `ds5-v1_45_0-waveshare.uf2` (Waveshare) to the
    `RPI-RP2` drive that appears.
    - **You do not normally need `flash_nuke.uf2`** (the one supplied is built for
      the Pico 2 W). Settings and saved profile
@@ -1224,7 +1224,8 @@ Maps controller motion onto the right stick — or onto a mouse — for motion a
 
 | Setting | Range | Default | Notes |
 |---|---|---|---|
-| Gyro Mode | Off / L2-held / Always / Touch-enables / Ratchet | Off | When motion aiming is active (see below) |
+| Gyro Mode | Off / Always / L2, R2, L1 or R1 held / Any ticked button / Touch-enables / Ratchet | Off | When motion aiming is active (see below) |
+| Activation buttons | L2, R2, L1, R1, L3, R3 | none | Shown for *Any ticked button* only |
 | Sensitivity | 1–100 | 50 | Motion-to-stick gain (50 ≈ raw) |
 | Vertical sensitivity | 0–100 | 0 (same as above) | Vertical gain on its own — usually lower, since a game's vertical aiming range is much smaller |
 | Horizontal source | Yaw / Roll / Player space | Yaw | Yaw = turn the controller; Roll = tilt it sideways; **Player space** works out which way is down from the accelerometer and follows how you actually hold it — see below |
@@ -1234,6 +1235,10 @@ Maps controller motion onto the right stick — or onto a mouse — for motion a
 
 *Gyro modes:*
 - **L2-held** — aim only while L2 is held (flick-stick-style precision on ADS).
+  R2, L1 and R1 each have the same mode.
+- **Any ticked button** *(new in 1.45.0)* — tick any of L2, R2, L1, R1, L3 and R3;
+  the gyro is live while at least one of them is held. For games that aim on more
+  than one button.
 - **Always** — motion aiming on at all times.
 - **Touch-enables** — active only while a finger is on the touchpad.
 - **Ratchet** — always on, but touching the touchpad *pauses* it so you can
@@ -2193,9 +2198,9 @@ don't affect you.
 
 ## Files in this release
 
-- `ds5-v1_44_0.uf2` — the firmware for the **Raspberry Pi Pico 2 W** (flash this;
+- `ds5-v1_45_0.uf2` — the firmware for the **Raspberry Pi Pico 2 W** (flash this;
   reports version 1.42.0)
-- `ds5-v1_44_0-waveshare.uf2` — the same firmware for the **Waveshare
+- `ds5-v1_45_0-waveshare.uf2` — the same firmware for the **Waveshare
   RP2350B-Plus-W** (built against pico-sdk 2.2.0)
 - `ds5-config-portal.html` — the web configuration portal (download and open)
 - `flash_nuke.uf2` — config-reset utility. **Not needed for a normal upgrade** —
