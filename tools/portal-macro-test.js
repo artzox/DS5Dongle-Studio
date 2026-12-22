@@ -228,6 +228,31 @@ ok(allPerm, 'picker always emits a valid release permutation');
      'the stored version is captured before it is stamped');
 })();
 
+// A gyro mode the portal offers but config_valid() clamps away saves without
+// complaint and then does nothing at all. Player space (1.38) hit exactly that
+// on gyro_axis, and gyro_mode 8 nearly did, so compare the two. The tick-box
+// bits are persisted in profiles and copied on both sides, so compare those too.
+(function gyroActivation(){
+  console.log('every gyro mode offered survives config_valid, and the button bits agree');
+  const cfg = fs.readFileSync('src/config.cpp', 'utf8');
+  const hdr = fs.readFileSync('src/config.h', 'utf8');
+  const html = fs.readFileSync('ds5-config-portal.html', 'utf8');
+  const clamp = /body->gyro_mode\s*>\s*(\d+)/.exec(cfg);
+  const row = /'gyro_mode','u8','Mode','select',(\[\[.*?\]\])\]/.exec(html);
+  ok(!!clamp && !!row, 'found the clamp and the dropdown');
+  if (clamp && row){
+    const top = Math.max(...[...row[1].matchAll(/\[(\d+),/g)].map(m => +m[1]));
+    ok(top <= +clamp[1], 'highest mode offered (' + top + ') is within the clamp (' + clamp[1] + ')');
+  }
+  const bits = /GYRO_ACT_BITS\s*=\s*(\[\[.*?\]\]);/.exec(html);
+  const seen = bits ? [...bits[1].matchAll(/\[(\d+),'([LR]\d)/g)] : [];
+  ok(seen.length === 6, 'six activation buttons offered');
+  for (const [, v, name] of seen){
+    const h = new RegExp('GYRO_ACT_' + name + '\\s*=\\s*1u\\s*<<\\s*(\\d+)').exec(hdr);
+    ok(!!h && (1 << +h[1]) === +v, name + ' is bit value ' + v + ' in config.h as well');
+  }
+})();
+
 // The output numbering is PERSISTED in every saved macro and is split across
 // three ranges (controller 1-10 and 16-22, mouse 11-15, gyro 23-25). The portal
 // and src/macro.h / src/config.h each hold their own copy of that split, and

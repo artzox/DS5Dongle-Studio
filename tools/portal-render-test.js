@@ -12,7 +12,8 @@ global.document = { getElementById: id => id==='app' ? appEl : null,
 global.navigator = { hid: { getDevices: async()=>[], addEventListener(){} } };
 const fn = new Function('window','document','navigator','location', js + `
   return { SECTIONS, FIELDS, TABS, render, setDev: d => { device = d; },
-           setTab: t => { window._tab = t; }, refreshSlots: () => {} };`);
+           setTab: t => { window._tab = t; }, refreshSlots: () => {},
+           setCfg: (k,v) => { config[k] = v; } };`);
 const M = fn(global.window, global.document, global.navigator, global.location);
 M.setDev({ productId: 0x0ce6, opened:true });          // pretend connected
 const seen = new Set(); const report = [];
@@ -28,6 +29,23 @@ for (const t of M.TABS){
   const active = (html.match(/class="tab active"/g)||[]).length;
   if (active !== 1) console.log(`  !! ${t.id}: ${active} active tabs`);
 }
+// Some controls only exist in one mode, so a single render of the default
+// state cannot see them and would report the field as unreachable. Exercise
+// those modes explicitly: each entry sets a field, re-renders its tab and
+// folds the result into the same `seen` set.
+const CONDITIONAL = [
+  // [tab, key, value, what it reveals]
+  ['gyro', 'gyro_mode', 8, 'gyro activation tick boxes'],
+];
+for (const [tab, key, val, what] of CONDITIONAL){
+  M.setCfg(key, val);
+  M.setTab(tab);
+  try { M.render(); } catch(e){ console.log(`  ${tab} (${key}=${val}): RENDER THREW ${e.message}`); continue; }
+  const before = seen.size;
+  [...captured.matchAll(/config\['([a-z0-9_]+)'\]/g)].forEach(m=>seen.add(m[1]));
+  console.log(`  ${tab} with ${key}=${val}: +${seen.size - before} field(s) — ${what}`);
+}
+
 report.forEach(r=>console.log(r));
 const all = new Set(M.FIELDS.map(f=>f[1]));
 const missing = [...all].filter(k=>!seen.has(k));
