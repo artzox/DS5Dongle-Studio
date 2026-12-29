@@ -15,6 +15,7 @@
 #include "hardware/sync.h"
 #include "pico/cyw43_arch.h"
 #include "pico/flash.h"
+#include "pico/btstack_flash_bank.h"
 
 constexpr uint32_t CONFIG_MAGIC = 0x66ccff00;
 constexpr uint16_t CONFIG_VERSION = 20;
@@ -26,7 +27,18 @@ constexpr uint16_t CONFIG_VERSION = 20;
 // slot 0 reading "empty" after a sleep/wake cycle (the bank header lands at its
 // sector start). Config and slots now live in the two sectors BELOW the bank,
 // with one-shot boot migration from the legacy locations.
-constexpr uint32_t CONFIG_FLASH_OFFSET        = PICO_FLASH_SIZE_BYTES - 3 * FLASH_SECTOR_SIZE;
+//
+// pico-sdk 2.2.0 reserves the very last sector on RP2350 boards with A2 support,
+// so there the bank is at -3/-2 instead of -2/-1, on top of the config sector:
+// every config save erased a bank sector. Such builds (the Waveshare one) keep
+// the config below the macro table instead; see flash_map.h.
+constexpr uint32_t PRE_SDK22_CONFIG_FLASH_OFFSET = PICO_FLASH_SIZE_BYTES - 3 * FLASH_SECTOR_SIZE;
+constexpr bool BANK_ON_OLD_CONFIG =
+    PRE_SDK22_CONFIG_FLASH_OFFSET + FLASH_SECTOR_SIZE > PICO_FLASH_BANK_STORAGE_OFFSET;
+constexpr uint32_t CONFIG_FLASH_OFFSET = BANK_ON_OLD_CONFIG ? CONFIG_ALT_FLASH_OFFSET
+                                                            : PRE_SDK22_CONFIG_FLASH_OFFSET;
+static_assert(CONFIG_FLASH_OFFSET + FLASH_SECTOR_SIZE <= PICO_FLASH_BANK_STORAGE_OFFSET,
+              "config sector overlaps the btstack link-key bank");
 constexpr uint32_t LEGACY_CONFIG_FLASH_OFFSET = PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE;
 static Config config{};
 bool is_dse = false;
@@ -350,12 +362,15 @@ static void migrate_legacy_storage() {
     // Config: if the NEW location holds no valid config but the legacy one does,
     // adopt it.
     if (flash_config()->magic != CONFIG_MAGIC) {
-        Config legacy{};
-        memcpy(&legacy, reinterpret_cast<const void *>(XIP_BASE + LEGACY_CONFIG_FLASH_OFFSET), sizeof(Config));
-        if (legacy.magic == CONFIG_MAGIC && legacy.crc32 == calc_config_crc(legacy)) {
-            config = legacy;
-            config_valid();
-            if (config_save()) printf("[Config] migrated config from legacy sector\n");
+        for (const uint32_t offset : {PRE_SDK22_CONFIG_FLASH_OFFSET, LEGACY_CONFIG_FLASH_OFFSET}) {
+            Config legacy{};
+            memcpy(&legacy, reinterpret_cast<const void *>(XIP_BASE + offset), sizeof(Config));
+            if (legacy.magic == CONFIG_MAGIC && legacy.crc32 == calc_config_crc(legacy)) {
+                config = legacy;
+                config_valid();
+                if (config_save()) printf("[Config] migrated config from legacy sector\n");
+                break;
+            }
         }
     }
     // Slot migration lives after the slot machinery is defined.
