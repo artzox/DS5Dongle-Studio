@@ -294,7 +294,7 @@ endif()
 target_compile_definitions(bs2_default PRIVATE PICO_FLASH_SPI_CLKDIV=${PICO_FLASH_SPI_CLKDIV})
 target_compile_definitions(ds5-bridge PRIVATE PICO_EMBED_XIP_SETUP=1)
 target_compile_definitions(ds5-bridge PRIVATE
-        CYW43_LWIP=0
+        $<$<NOT:$<BOOL:${ENABLE_WOL}>>:CYW43_LWIP=0>
         ENABLE_SERIAL=${ENABLE_SERIAL_VALUE}
         # 0 (not 1): flash_safe_execute() must really park core1 while flash is
         # accessed - both config_save() and the BOOTSEL CSn float poll. core1_entry
@@ -322,6 +322,25 @@ target_sources(ds5-bridge PRIVATE
         src/ps_shortcut.cpp
         src/macro.cpp
 )
+
+# Wake-on-LAN over the board's own Wi-Fi: see docs/WAKE-ON-LAN.md.
+option(ENABLE_WOL "Start a powered-off PC with Wake-on-LAN when a controller connects" OFF)
+set(WOL_WIFI_COUNTRY "CYW43_COUNTRY_WORLDWIDE" CACHE STRING "cyw43 country code used by ENABLE_WOL")
+if (ENABLE_WOL)
+    target_sources(ds5-bridge PRIVATE
+            src/wol.cpp
+            src/portal.cpp
+            src/status_led.cpp
+            lib/portal/dhcpserver.c
+            lib/portal/dnsserver.c
+    )
+    target_include_directories(ds5-bridge PRIVATE lib/portal)
+    target_compile_definitions(ds5-bridge PRIVATE
+            ENABLE_WOL=1
+            WOL_WIFI_COUNTRY=${WOL_WIFI_COUNTRY}
+            PICO_PANIC_FUNCTION=wol_panic
+    )
+endif ()
 
 option(WAKE_DEBUG "Print wake-FSM transitions to UART (developer use)" OFF)
 if(WAKE_DEBUG)
@@ -357,7 +376,7 @@ target_link_libraries(ds5-bridge
         hardware_flash
         pico_btstack_classic
 #        pico_cyw43_arch_threadsafe_background
-        pico_cyw43_arch_poll
+        $<IF:$<BOOL:${ENABLE_WOL}>,pico_cyw43_arch_lwip_poll,pico_cyw43_arch_poll>
         pico_btstack_cyw43
         tinyusb_device
         tinyusb_board

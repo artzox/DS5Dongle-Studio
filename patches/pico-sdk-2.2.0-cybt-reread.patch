@@ -1,0 +1,70 @@
+diff --git a/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus.c b/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus.c
+index f256f0e..3f92707 100644
+--- a/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus.c
++++ b/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus.c
+@@ -256,9 +256,15 @@ static cybt_result_t cybt_hci_read(uint8_t *p_data, uint32_t *p_length) {
+ 
+     uint32_t read_len = ROUNDUP(*p_length, 4);
+ 
+-    cybt_get_bt_buf_index(&fw_membuf_info);
+-    fw_b2h_buf_count = CIRC_BUF_CNT(fw_membuf_info.bt2host_in_val,
+-                                    fw_membuf_info.bt2host_out_val);
++    // The ring indices are sometimes misread while Wi-Fi shares the bus. Read
++    // them again instead of treating the first bad value as fatal.
++    for (int tries = 0;; tries++) {
++        cybt_get_bt_buf_index(&fw_membuf_info);
++        fw_b2h_buf_count = CIRC_BUF_CNT(fw_membuf_info.bt2host_in_val,
++                                        fw_membuf_info.bt2host_out_val);
++        if (fw_b2h_buf_count >= available || tries >= 200) break;
++        cyw43_delay_us(100);
++    }
+     cybt_debug("cybt_hci_read: bt2host_in_val=%lu bt2host_out_val=%lu fw_b2h_buf_count=%ld\n",
+                fw_membuf_info.bt2host_in_val, fw_membuf_info.bt2host_out_val, fw_b2h_buf_count);
+     if (fw_b2h_buf_count < available) {
+diff --git a/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus_driver.c b/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus_driver.c
+index dcfca3a..aff39f7 100644
+--- a/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus_driver.c
++++ b/src/rp2_common/pico_cyw43_driver/cybt_shared_bus/cybt_shared_bus_driver.c
+@@ -18,6 +18,7 @@
+ #if CYBT_CORRUPTION_TEST
+ static cybt_fw_membuf_index_t last_buf_index;
+ static uint32_t last_host_ctrl_reg;
++static uint32_t host_h2b_in, host_b2h_out;
+ static uint32_t last_bt_ctrl_reg;
+ 
+ #include <stdio.h>
+@@ -501,7 +502,16 @@ void cybt_debug_dump(void) {
+ cybt_result_t cybt_get_bt_buf_index(cybt_fw_membuf_index_t *p_buf_index) {
+     uint32_t buf[4];
+ 
+-    cybt_mem_read(H2B_BUF_IN_ADDR, (uint8_t *) buf, sizeof(buf));
++    // The host itself wrote host2bt_in and bt2host_out, so a read is only good
++    // if both come back as written and all four are inside the ring.
++    for (int tries = 0; tries < 200; tries++) {
++        cybt_mem_read(H2B_BUF_IN_ADDR, (uint8_t *) buf, sizeof(buf));
++        if (buf[0] < BTSDIO_FWBUF_SIZE && buf[1] < BTSDIO_FWBUF_SIZE &&
++            buf[2] < BTSDIO_FWBUF_SIZE && buf[3] < BTSDIO_FWBUF_SIZE &&
++            buf[0] == host_h2b_in && buf[3] == host_b2h_out) break;
++        if (tries == 199) panic("cyw43 ring index unreadable");
++        cyw43_delay_us(100);
++    }
+ 
+     p_buf_index->host2bt_in_val = buf[0];
+     p_buf_index->host2bt_out_val = buf[1];
+@@ -642,6 +652,8 @@ cybt_result_t cybt_reg_write_idx(cybt_addr_idx_t reg_idx, uint32_t value) {
+         assert(0);
+         return CYBT_ERR_BADARG;
+     }
++    if (reg_idx == H2B_BUF_IN_ADDR_IDX) host_h2b_in = value;
++    else host_b2h_out = value;
+     uint32_t reg_addr = cybt_get_addr(reg_idx);
+     return cybt_reg_write(reg_addr, value);
+ }
+@@ -696,6 +708,7 @@ cybt_result_t cybt_init_buffer(void) {
+     cybt_reg_write(H2B_BUF_OUT_ADDR, reg_val);
+     cybt_reg_write(B2H_BUF_IN_ADDR, reg_val);
+     cybt_reg_write(B2H_BUF_OUT_ADDR, reg_val);
++    host_h2b_in = host_b2h_out = reg_val;
+ 
+     return CYBT_SUCCESS;
+ }

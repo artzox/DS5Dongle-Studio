@@ -11,6 +11,10 @@
 #include "resample.h"
 #include "audio.h"
 #include "wake.h"
+#include "wol.h"
+#include "usb.h"
+#include "portal.h"
+#include "status_led.h"
 #ifdef ENABLE_WAKE_HID
 #include "ps_shortcut.h"
 #include "macro.h"
@@ -1406,6 +1410,7 @@ int main() {
 
     if (cyw43_arch_init()) {
         printf("Failed to initialize CYW43\n");
+        wol_radio_init_failed();
         return 1;
     }
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, false);
@@ -1447,9 +1452,24 @@ int main() {
     wake_init();
 
     config_load();
+    wol_init();
+    wol_finish_after_restart();
+    portal_init();
 
     bt_init();
     bt_register_data_callback(on_bt_data);
+#if ENABLE_WOL && !ENABLE_SERIAL
+    // With wake enabled, be on the bus from power-up (under the idle identity, as
+    // after a controller disconnect). Otherwise a PC that goes to sleep before the
+    // first controller connection has nothing to be woken by. It also lets the PC
+    // read our status after a restart.
+    if (get_config().enable_wake) {
+        usb_set_idle_pid(true);
+        tud_connect();
+    } else if (wol_resumed()) {
+        tud_connect();
+    }
+#endif
 
     audio_init();
     state_init();
@@ -1536,9 +1556,13 @@ int main() {
                 }
             }
         }
-        cyw43_arch_poll();
-        tud_task();
-        wake_task();
+        wol_where(1); cyw43_arch_poll();
+        wol_where(2); tud_task();
+        wol_where(3); wake_task();
+        wol_where(4); wol_task();
+        portal_task();
+        const bool wifi_led = status_led_tick();
+        wol_where(8);
         // Drives the ordered playback walk and the long-press threshold. Without
         // this the engine would assert the first key of a combo and never
         // advance to release it - macro_on_input only STARTS a macro.
@@ -1546,10 +1570,10 @@ int main() {
         macro_task();
         gyro_mouse_task();   // USB send happens HERE, never in the BT callback
         #endif
-        audio_loop();
-        interrupt_loop();
+        wol_where(5); audio_loop();
+        wol_where(6); interrupt_loop();
 #if ENABLE_BATT_LED
-        battery_led_tick();
+        if (!wifi_led) battery_led_tick();
 #endif
         // Lightbar notification. Deliberately OUTSIDE ENABLE_BATT_LED: that flag
         // governs the Pico's onboard LED, and this drives the controller's
@@ -1557,8 +1581,8 @@ int main() {
         // either may be used without the other.
         battery_notify_tick();
         g_batt_raw = interrupt_in_data[52];
-        button_check();
-        bt_inquiring_led();
+        wol_where(7); button_check();
+        if (!wifi_led) bt_inquiring_led();
         dse_task();
     }
 }

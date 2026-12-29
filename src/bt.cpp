@@ -22,6 +22,7 @@
 #include "state_mgr.h"
 #include "dse.h"
 #include "wake.h"
+#include "wol.h"
 #include "pico/util/queue.h"
 #if ENABLE_BATT_LED
 #include "battery_led.h"
@@ -98,6 +99,35 @@ void bt_send_packet(uint8_t *data, uint16_t len) {
 void bt_send_control(uint8_t *data, uint16_t len) {
     if (hid_control_cid != 0) {
         l2cap_send(hid_control_cid, data, len);
+    }
+}
+
+bool bt_led_busy() { return bt_inquiring || bt_clear_flash_toggles_remaining > 0; }
+bool bt_is_connected() { return hid_interrupt_cid != 0; }
+
+// The fast page scan listens 100% of the time while no controller is connected
+// and starves Wi-Fi on the shared antenna. Use the standard 1.28 s interval
+// while Wi-Fi is up; a controller can still connect, only a little slower.
+static bool bt_ready = false;
+static bool bt_sharing = false;
+static bool inquiry_paused = false;
+static void apply_page_scan() {
+    gap_set_page_scan_activity(bt_sharing ? 0x0800 : 0x0012, 0x0012);
+    gap_set_page_scan_type(PAGE_SCAN_MODE_INTERLACED);
+}
+void bt_share_radio(bool on) {
+    if (bt_sharing == on) return;
+    bt_sharing = on;
+    if (!bt_ready) return;
+    apply_page_scan();
+    // The search for new controllers after power-up takes 38 s and also uses all
+    // of the air time: Wi-Fi does not even find its network. Pause it.
+    if (on) {
+        inquiry_paused = bt_inquiring && !device_found;
+        if (inquiry_paused) gap_inquiry_stop();
+    } else if (inquiry_paused) {
+        inquiry_paused = false;
+        if (acl_handle == HCI_CON_HANDLE_INVALID && !bt_inquiring && gap_inquiry_start(30) == 0) bt_inquiring = true;
     }
 }
 
@@ -398,12 +428,16 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 // btstack resets scan parameters during init - setting them in
                 // bt_init() would be overwritten. (Adopted from awalol upstream
                 // "fix: reconnect speed".)
-                gap_set_page_scan_activity(0x0012, 0x0012); // 11.25 ms
-                gap_set_page_scan_type(PAGE_SCAN_MODE_INTERLACED);
+                bt_ready = true;
+                apply_page_scan(); // 11.25 ms
                 printf("[BT] Stack ready, start inquiry\n");
                 bt_blacklist_load();
-                gap_inquiry_start(30);
-                bt_inquiring = true;
+                if (bt_sharing) {
+                    inquiry_paused = true;
+                } else {
+                    gap_inquiry_start(30);
+                    bt_inquiring = true;
+                }
             }
             break;
         }
@@ -832,6 +866,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                     printf("[L2CAP] Remote Interrupt MTU: %d\n",mtu);
 
                     wake_on_bt_connect();
+                    wol_on_bt_connect();
 
                     gap_connectable_control(false);
                     gap_discoverable_control(false);

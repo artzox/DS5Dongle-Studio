@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "bt.h"
+#include "portal.h"
 #include "pico/time.h"
 #include "pico/flash.h"
 #include "hardware/gpio.h"
@@ -77,6 +78,10 @@ static void button_dispatch(int clicks) {
         *((volatile uint32_t *) 0xe000ed0c) = 0x05fa0004; // SCB AIRCR: VECTKEY | SYSRESETREQ
         __dsb();
         while (true) { tight_loop_contents(); } // wait for the reset
+#if ENABLE_WOL
+    } else if (clicks >= 4) {
+        portal_request(); // four clicks -> Wi-Fi setup page
+#endif
     } else {
         // triple click -> reboot into BOOTSEL (USB mass storage) for reflashing.
         printf("[BTN] BOOTSEL triple click - reboot to BOOTSEL\n");

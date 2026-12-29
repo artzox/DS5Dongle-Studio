@@ -12,6 +12,7 @@
 //   -3   ACTIVE CONFIG
 //   -4 .. -19   SLOT RESERVATION (SLOT_SECTORS_RESERVED)
 //   -20  MACRO TABLE, growing downward if it ever needs a second sector
+//   -24  WAKE-ON-LAN SETTINGS (ENABLE_WOL builds only)
 //
 
 #ifndef DS5_BRIDGE_FLASH_MAP_H
@@ -54,5 +55,9 @@ constexpr uint32_t MACRO_FLASH_OFFSET =
 static_assert(MACRO_FLASH_OFFSET % FLASH_SECTOR_SIZE == 0);
 static_assert(MACRO_FLASH_OFFSET < slot_sector_offset_at(SLOT_SECTORS_RESERVED - 1),
               "macro sector must sit strictly below every reserved slot sector");
+
+// --- Wake-on-LAN settings (ENABLE_WOL) ---------------------------------------
+constexpr uint32_t WOL_FLASH_OFFSET = PICO_FLASH_SIZE_BYTES - 24 * FLASH_SECTOR_SIZE;
+static_assert(WOL_FLASH_OFFSET < MACRO_FLASH_OFFSET);
 
 #endif // DS5_BRIDGE_FLASH_MAP_H
