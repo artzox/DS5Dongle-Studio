@@ -3,6 +3,7 @@
 //
 
 #include "wake.h"
+#include "wol.h"
 
 #ifdef ENABLE_WAKE_HID
 
@@ -389,6 +390,11 @@ void wake_task(void) {
     // been cancelled by tud_resume_cb / tud_mount_cb before this fires.
     if (suspend_at_us != 0 && host_suspended &&
         now - suspend_at_us >= WAKE_POWEROFF_DEBOUNCE_US) {
+        if (wol_hold_controller()) {
+            // The PC is being started by the controller; an idle bus is expected.
+            suspend_at_us = now;
+            return;
+        }
         // Drop the LINK rather than asking the controller to power itself off.
         // bt_power_off_controller() queues a feature report that the DualSense has
         // to receive and obey; if it is not delivered, or is ignored, the

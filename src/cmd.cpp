@@ -13,6 +13,7 @@
 #include "config.h"
 #include "macro.h"
 #include "wake.h"
+#include "wol.h"
 #include "device/usbd.h"
 #include "pico/time.h"
 #include "pico/bootrom.h"
@@ -604,6 +605,20 @@ void pico_cmd_set(uint8_t cmd_id, uint8_t const *buffer, uint16_t bufsize) {
     // 0x04 query config field: field_id (0x00 = config_version)
 
     switch (cmd_id) {
+#if ENABLE_WOL
+        case 0x70: { // Wake-on-LAN command: [wol cmd, payload...], see wol_cmd()
+            if (bufsize >= 1) wol_cmd(buffer, bufsize);
+            break;
+        }
+        case 0x71: { // Wake-on-LAN status. Reply on 0x84: 0x66 0x71 <WOL_STATUS_LEN bytes>
+            uint8_t buf[63]{};
+            buf[0] = 0x66;
+            buf[1] = 0x71;
+            wol_status(buf + 2);
+            feature_data[0x84].assign(buf, buf + sizeof(buf));
+            break;
+        }
+#endif
         case 0x01: {
 #if ENABLE_VERBOSE
             printf("[CMD] Enter config set func\n");

@@ -21,7 +21,9 @@ void bt_send_packet(uint8_t *data, uint16_t len);
 void bt_send_control(uint8_t *data, uint16_t len);
 void bt_power_off_controller();
 bool bt_disconnect();
+bool bt_led_busy(); // pairing or clear-pairings blink in progress
 bool bt_is_connected();
+void bt_share_radio(bool on); // leave air time for Wi-Fi
 void bt_set_scan_idle();
 void bt_set_scan_active();
 void dse_unlock_task();
