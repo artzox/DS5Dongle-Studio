@@ -11,7 +11,8 @@
 //   -2   legacy slots location  / btstack TLV bank
 //   -3   ACTIVE CONFIG
 //   -4 .. -19   SLOT RESERVATION (SLOT_SECTORS_RESERVED)
-//   -20  MACRO TABLE, growing downward if it ever needs a second sector
+//   -20  MACRO TABLE
+//   -21  ACTIVE CONFIG on builds whose btstack bank covers -3 (see config.cpp)
 //
 
 #ifndef DS5_BRIDGE_FLASH_MAP_H
@@ -54,5 +55,8 @@ constexpr uint32_t MACRO_FLASH_OFFSET =
 static_assert(MACRO_FLASH_OFFSET % FLASH_SECTOR_SIZE == 0);
 static_assert(MACRO_FLASH_OFFSET < slot_sector_offset_at(SLOT_SECTORS_RESERVED - 1),
               "macro sector must sit strictly below every reserved slot sector");
+
+// --- Alternative config sector -------------------------------------------------
+constexpr uint32_t CONFIG_ALT_FLASH_OFFSET = MACRO_FLASH_OFFSET - FLASH_SECTOR_SIZE;
 
 #endif // DS5_BRIDGE_FLASH_MAP_H
